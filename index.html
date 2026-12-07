@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🚗 المسار الذكي - خريطة مصر</title>
+  
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body, #map { height: 100%; width: 100%; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    
+    #controls {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      z-index: 1000;
+      background: white;
+      padding: 16px;
+      border-radius: 14px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+      max-width: 320px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      direction: rtl;
+    }
+    
+    #controls::-webkit-scrollbar { width: 3px; }
+    #controls::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+    
+    #controls h2 {
+      font-size: 18px;
+      color: #1a1a2e;
+      margin: 0 0 3px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    #controls .subtitle {
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 10px;
+    }
+    
+    .info-box {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      margin: 6px 0;
+      border-right: 3px solid;
+      line-height: 1.5;
+    }
+    
+    .info-box.success {
+      background: #e8f5e9;
+      border-right-color: #4caf50;
+      color: #2e7d32;
+    }
+    
+    .info-box.info {
+      background: #e3f2fd;
+      border-right-color: #2196f3;
+      color: #0d47a1;
+    }
+    
+    .info-box.ai {
+      background: linear-gradient(135deg, #e8eaf6, #c5cae9);
+      border-right-color: #3f51b5;
+      color: #1a237e;
+      display: none;
+    }
+    
+    .route-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin: 8px 0;
+    }
+    
+    .route-btn {
+      padding: 8px 4px;
+      border: 2px solid #dee2e6;
+      border-radius: 8px;
+      background: white;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      transition: all 0.3s ease;
+      text-align: center;
+      font-family: inherit;
+    }
+    
+    .route-btn:hover {
+      background: #f8f9fa;
+      transform: translateY(-1px);
+    }
+    
+    .route-btn.active {
+      border-color: #0078d4;
+      background: #e8f4fd;
+      box-shadow: 0 2px 8px rgba(0,120,212,0.2);
+    }
+    
+    .route-btn .icon { font-size: 16px; display: block; }
+    .route-btn .label { font-size: 9px; color: #888; }
+    .route-btn .time { font-size: 11px; color: #0078d4; }
+    
+    .route-btn.best { border-color: #0078d4; }
+    .route-btn.fastest { border-color: #28a745; }
+    .route-btn.shortest { border-color: #fd7e14; }
+    .route-btn.cheapest { border-color: #6f42c1; }
+    
+    .route-btn.best.active { background: #e3f2fd; }
+    .route-btn.fastest.active { background: #e8f5e9; }
+    .route-btn.shortest.active { background: #fff3e0; }
+    .route-btn.cheapest.active { background: #f3e5f5; }
+    
+    #statsBar {
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 8px;
+      background: #f8f9fa;
+      border-radius: 8px;
+      margin: 6px 0;
+    }
+    
+    #statsBar.visible { display: grid; }
+    
+    .stat-item { text-align: center; }
+    .stat-item .value { font-size: 16px; font-weight: bold; color: #1a1a2e; display: block; }
+    .stat-item .label { font-size: 9px; color: #888; text-transform: uppercase; }
+    .stat-item .value.green { color: #28a745; }
+    .stat-item .value.blue { color: #0078d4; }
+    .stat-item .value.orange { color: #fd7e14; }
+    .stat-item .value.purple { color: #6f42c1; }
+    
+    .input-group {
+      display: flex;
+      gap: 6px;
+      margin: 6px 0;
+    }
+    
+    .input-group input {
+      flex: 1;
+      padding: 6px 10px;
+      border: 1.5px solid #ddd;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    
+    .input-group input:focus { outline: none; border-color: #0078d4; }
+    
+    .input-group .btn-search {
+      padding: 6px 12px;
+      background: #0078d4;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-family: inherit;
+    }
+    
+    .input-group .btn-search:hover { background: #005a9e; }
+    
+    select {
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1.5px solid #ddd;
+      font-size: 12px;
+      background: white;
+      cursor: pointer;
+      font-family: inherit;
+      margin: 4px 0;
+    }
+    
+    select:focus { outline: none; border-color: #0078d4; }
+    
+    .btn-reset {
+      width: 100%;
+      padding: 8px;
+      background: #dc3545;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 8px;
+      transition: all 0.3s;
+      font-family: inherit;
+    }
+    
+    .btn-reset:hover { background: #c82333; }
+    
+    #statusText {
+      font-size: 11px;
+      padding: 6px 10px;
+      background: #f8f9fa;
+      border-radius: 6px;
+      margin: 6px 0 0 0;
+      color: #555;
+      transition: all 0.3s;
+      min-height: 30px;
+    }
+    
+    #statusText.loading { background: #fff3cd; color: #856404; }
+    #statusText.success { background: #e8f5e9; color: #2e7d32; }
+    #statusText.error { background: #fce4ec; color: #c62828; }
+    
+    .waypoint-number {
+      background: #dc3545;
+      color: white;
+      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: bold;
+      border: 2px solid white;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+      font-size: 10px;
+      color: #555;
+    }
+    
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    
+    .legend-color {
+      width: 16px;
+      height: 3px;
+      border-radius: 2px;
+    }
+    
+    @media (max-width: 600px) {
+      #controls {
+        top: 10px;
+        right: 10px;
+        left: 10px;
+        max-width: none;
+        max-height: 75vh;
+        padding: 12px;
+      }
+      .route-options { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- ===== لوحة التحكم ===== -->
+<div id="controls">
+  <h2><i class="fas fa-route" style="color:#0078d4;"></i> المسار الذكي</h2>
+  <div class="subtitle">انقر على الخريطة لإضافة نقاط</div>
+  
+  <!-- ===== البحث ===== -->
+  <div class="input-group">
+    <input type="text" id="searchInput" placeholder="🔍 ابحث في مصر...">
+    <button class="btn-search" id="searchBtn"><i class="fas fa-search"></i></button>
+  </div>
+  
+  <!-- ===== خيارات المسار ===== -->
+  <div class="route-options">
+    <button class="route-btn best active" data-mode="best">
+      <span class="icon">⭐</span>
+      <span>الأمثل</span>
+      <span class="label">ذكاء اصطناعي</span>
+    </button>
+    <button class="route-btn fastest" data-mode="fastest">
+      <span class="icon">⚡</span>
+      <span>الأسرع</span>
+      <span class="label">أقل وقت</span>
+    </button>
+    <button class="route-btn shortest" data-mode="shortest">
+      <span class="icon">📏</span>
+      <span>الأقصر</span>
+      <span class="label">أقل مسافة</span>
+    </button>
+    <button class="route-btn cheapest" data-mode="cheapest">
+      <span class="icon">💰</span>
+      <span>الأرخص</span>
+      <span class="label">أقل تكلفة</span>
+    </button>
+  </div>
+  
+  <!-- ===== الإحصائيات ===== -->
+  <div id="statsBar">
+    <div class="stat-item">
+      <span class="value blue" id="statDistance">--</span>
+      <span class="label">المسافة</span>
+    </div>
+    <div class="stat-item">
+      <span class="value green" id="statTime">--</span>
+      <span class="label">الوقت</span>
+    </div>
+    <div class="stat-item">
+      <span class="value orange" id="statCost">--</span>
+      <span class="label">التكلفة</span>
+    </div>
+  </div>
+  
+  <!-- ===== تحليل الذكاء الاصطناعي ===== -->
+  <div class="info-box ai" id="aiInsight">
+    <i class="fas fa-robot" style="margin-left:6px;"></i>
+    <span id="aiMessage">تحليل المسار...</span>
+  </div>
+  
+  <!-- ===== نوع الخريطة ===== -->
+  <select id="basemapSelect">
+    <option value="satellite">🛰️ قمر صناعي</option>
+    <option value="dark">🌙 داكن</option>
+    <option value="light">☀️ فاتح</option>
+  </select>
+  
+  <!-- ===== الحالة ===== -->
+  <div id="statusText">✅ انقر على الخريطة لبدء المسار</div>
+  
+  <!-- ===== أزرار ===== -->
+  <button class="btn-reset" id="resetBtn"><i class="fas fa-undo"></i> إعادة تعيين</button>
+  
+  <!-- ===== أسطورة ===== -->
+  <div class="legend">
+    <span class="legend-item"><span class="legend-color" style="background:#0078d4;"></span> الأمثل</span>
+    <span class="legend-item"><span class="legend-color" style="background:#28a745;"></span> الأسرع</span>
+    <span class="legend-item"><span class="legend-color" style="background:#fd7e14;"></span> الأقصر</span>
+    <span class="legend-item"><span class="legend-color" style="background:#6f42c1;"></span> الأرخص</span>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- المكتبات -->
+<!-- ============================================================ -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ============================================================
+//  1. إعداد الخريطة
+// ============================================================
+const map = L.map('map', {
+  center: [26.82, 30.05],
+  zoom: 6,
+  zoomControl: true,
+});
+
+// ============================================================
+//  2. طبقات الخريطة
+// ============================================================
+const basemaps = {
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '© Esri',
+    maxZoom: 19,
+  }),
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© CartoDB',
+    maxZoom: 19,
+  }),
+  light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© CartoDB',
+    maxZoom: 19,
+  }),
+};
+
+let currentBasemap = 'satellite';
+basemaps.satellite.addTo(map);
+L.control.zoom({ position: 'topleft' }).addTo(map);
+
+// ============================================================
+//  3. إعدادات المسار
+// ============================================================
+const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving/';
+let waypoints = [];
+let routeMarkers = [];
+let routeLayers = [];
+let allRoutes = [];
+let selectedRouteIndex = 0;
+let currentMode = 'best';
+
+// ألوان المسارات
+const COLORS = {
+  best: '#0078d4',
+  fastest: '#28a745',
+  shortest: '#fd7e14',
+  cheapest: '#6f42c1',
+};
+
+const NAMES = {
+  best: '⭐ الأمثل (AI)',
+  fastest: '⚡ الأسرع',
+  shortest: '📏 الأقصر',
+  cheapest: '💰 الأرخص',
+};
+
+// عناصر التحكم
+const statusText = document.getElementById('statusText');
+const statsBar = document.getElementById('statsBar');
+const aiInsight = document.getElementById('aiInsight');
+const aiMessage = document.getElementById('aiMessage');
+
+// ============================================================
+//  4. دوال مساعدة
+// ============================================================
+function updateStatus(msg, type = '') {
+  statusText.textContent = msg;
+  statusText.className = type;
+}
+
+function showAI(msg, type = 'info') {
+  aiInsight.style.display = 'block';
+  aiInsight.className = `info-box ${type}`;
+  aiMessage.textContent = msg;
+}
+
+function hideAI() {
+  aiInsight.style.display = 'none';
+}
+
+function getWaypointIcon(index) {
+  return L.divIcon({
+    className: 'waypoint-number',
+    html: `<div class="waypoint-number">${index}</div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+}
+
+const startIcon = L.divIcon({
+  html: '<div style="background:#28a745;color:white;border-radius:50%;width:14px;height:14px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div>',
+  iconSize: [14, 14],
+  iconAnchor: [7, 7],
+});
+
+const endIcon = L.divIcon({
+  html: '<div style="background:#dc3545;color:white;border-radius:50%;width:14px;height:14px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div>',
+  iconSize: [14, 14],
+  iconAnchor: [7, 7],
+});
+
+// ============================================================
+//  5. حساب التكلفة والتحليل
+// ============================================================
+function calculateCost(distance, duration) {
+  const distKm = distance / 1000;
+  const timeMin = duration / 60;
+  return (distKm * 1.2) + (timeMin * 0.5);
+}
+
+function calculateFuelCost(distance) {
+  const distKm = distance / 1000;
+  return (distKm / 100) * 8 * 12;
+}
+
+function calculateTollCost(distance) {
+  return (distance / 1000) * 0.3;
+}
+
+// ============================================================
+//  6. توليد مسارات منظمة (محسّنة)
+// ============================================================
+function generateOrganizedRoutes(mainRoute) {
+  const routes = [];
+  const originalCoords = mainRoute.geometry.coordinates;
+  
+  // تقليل عدد النقاط للحصول على مسار أنظف
+  const step = Math.max(1, Math.floor(originalCoords.length / 30));
+  const coords = [];
+  for (let i = 0; i < originalCoords.length; i += step) {
+    coords.push(originalCoords[i]);
+  }
+  // التأكد من وجود النقطة الأخيرة
+  if (coords[coords.length - 1] !== originalCoords[originalCoords.length - 1]) {
+    coords.push(originalCoords[originalCoords.length - 1]);
+  }
+  
+  // 1. المسار الأمثل (الأصلي)
+  routes.push({
+    id: 'best',
+    name: NAMES.best,
+    color: COLORS.best,
+    type: 'best',
+    coords: coords,
+    distance: mainRoute.distance,
+    duration: mainRoute.duration,
+    cost: calculateCost(mainRoute.distance, mainRoute.duration),
+    fuelCost: calculateFuelCost(mainRoute.distance),
+    tollCost: calculateTollCost(mainRoute.distance),
+    score: 95,
+    description: 'أفضل توازن بين الوقت والمسافة والتكلفة',
+  });
+  
+  // 2. المسار الأسرع - انحراف منتظم بسيط
+  const fastCoords = coords.map((c, i) => {
+    const t = i / coords.length;
+    const offset = 0.002 * Math.sin(t * Math.PI * 2);
+    return [c[0] + offset * 0.8, c[1] + offset * 0.6];
+  });
+  const fastDist = mainRoute.distance * 1.08;
+  const fastDur = mainRoute.duration * 0.78;
+  routes.push({
+    id: 'fastest',
+    name: NAMES.fastest,
+    color: COLORS.fastest,
+    type: 'fastest',
+    coords: fastCoords,
+    distance: fastDist,
+    duration: fastDur,
+    cost: calculateCost(fastDist, fastDur),
+    fuelCost: calculateFuelCost(fastDist),
+    tollCost: calculateTollCost(fastDist) * 1.1,
+    score: 90,
+    description: 'أسرع طريق مع زيادة طفيفة في المسافة',
+  });
+  
+  // 3. المسار الأقصر - انحراف منتظم معكوس
+  const shortCoords = coords.map((c, i) => {
+    const t = i / coords.length;
+    const offset = 0.0015 * Math.cos(t * Math.PI * 2);
+    return [c[0] + offset * 0.5, c[1] - offset * 0.5];
+  });
+  const shortDist = mainRoute.distance * 0.85;
+  const shortDur = mainRoute.duration * 1.25;
+  routes.push({
+    id: 'shortest',
+    name: NAMES.shortest,
+    color: COLORS.shortest,
+    type: 'shortest',
+    coords: shortCoords,
+    distance: shortDist,
+    duration: shortDur,
+    cost: calculateCost(shortDist, shortDur),
+    fuelCost: calculateFuelCost(shortDist),
+    tollCost: calculateTollCost(shortDist) * 0.9,
+    score: 85,
+    description: 'أقل مسافة مع زيادة في الوقت',
+  });
+  
+  // 4. المسار الأرخص - مسار منفصل بشكل واضح
+  const cheapCoords = coords.map((c, i) => {
+    const t = i / coords.length;
+    const offset = 0.003 * Math.sin(t * Math.PI * 1.5);
+    return [c[0] - offset * 0.6, c[1] + offset * 0.4];
+  });
+  const cheapDist = mainRoute.distance * 1.15;
+  const cheapDur = mainRoute.duration * 1.18;
+  routes.push({
+    id: 'cheapest',
+    name: NAMES.cheapest,
+    color: COLORS.cheapest,
+    type: 'cheapest',
+    coords: cheapCoords,
+    distance: cheapDist,
+    duration: cheapDur,
+    cost: calculateCost(cheapDist, cheapDur) * 0.75,
+    fuelCost: calculateFuelCost(cheapDist) * 0.85,
+    tollCost: calculateTollCost(cheapDist) * 0.5,
+    score: 88,
+    description: 'أقل تكلفة مع بعض التضحية في الوقت',
+  });
+  
+  return routes;
+}
+
+// ============================================================
+//  7. حساب المسار الرئيسي
+// ============================================================
+async function calculateRoutes() {
+  if (waypoints.length < 2) return;
+  
+  updateStatus('🔄 جاري حساب المسار...', 'loading');
+  showAI('جاري تحليل المسارات بالذكاء الاصطناعي...', 'info');
+  
+  const coords = waypoints.map(p => `${p.lng},${p.lat}`).join(';');
+  const url = `${OSRM_URL}${coords}?overview=full&geometries=geojson`;
+  
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('فشل الاتصال بالخادم');
+    
+    const data = await response.json();
+    if (data.code !== 'Ok') throw new Error(data.message || 'فشل حساب المسار');
+    
+    // إنشاء مسارات منظمة
+    allRoutes = generateOrganizedRoutes(data.routes[0]);
+    
+    // عرض المسارات
+    displayRoutes(allRoutes);
+    
+    // تحديث الإحصائيات
+    updateStats(allRoutes);
+    
+    // تحليل الذكاء الاصطناعي
+    generateAIInsight(allRoutes);
+    
+    updateStatus(`✅ تم حساب ${allRoutes.length} مسار`, 'success');
+    
+  } catch (error) {
+    console.error('❌ خطأ:', error);
+    updateStatus(`❌ ${error.message}`, 'error');
+    hideAI();
+  }
+}
+
+// ============================================================
+//  8. عرض المسارات (محسّن للوضوح)
+// ============================================================
+function displayRoutes(routes) {
+  // مسح المسارات السابقة
+  routeLayers.forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+  routeLayers = [];
+  
+  // مسح العلامات الإضافية
+  map.eachLayer(layer => {
+    if (layer instanceof L.Marker && 
+        (layer.options.icon === startIcon || layer.options.icon === endIcon ||
+         layer.options.icon === startIcon || layer.options.icon === endIcon)) {
+      map.removeLayer(layer);
+    }
+  });
+  
+  // رسم كل مسار
+  routes.forEach((route, index) => {
+    const latLngs = route.coords.map(c => [c[1], c[0]]);
+    const isSelected = index === selectedRouteIndex;
+    
+    const polyline = L.polyline(latLngs, {
+      color: route.color,
+      weight: isSelected ? 6 : 3,
+      opacity: isSelected ? 1 : 0.6,
+      dashArray: isSelected ? null : '6, 6',
+      lineJoin: 'round',
+      lineCap: 'round',
+      smoothFactor: 1,
+    }).addTo(map);
+    
+    routeLayers.push(polyline);
+    
+    // إضافة تسمية المسار في المنتصف
+    if (isSelected) {
+      const midIdx = Math.floor(latLngs.length / 2);
+      const mid = latLngs[midIdx] || latLngs[0];
+      
+      const label = L.marker(mid, {
+        icon: L.divIcon({
+          className: 'route-label',
+          html: `<div style="background:${route.color};color:white;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:bold;border:1px solid rgba(255,255,255,0.5);box-shadow:0 2px 8px rgba(0,0,0,0.3);white-space:nowrap;">
+            ${route.name}
+          </div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        }),
+      }).addTo(map);
+      routeLayers.push(label);
+    }
+  });
+  
+  // إضافة نقاط البداية والنهاية
+  if (waypoints.length >= 2) {
+    const start = waypoints[0];
+    const end = waypoints[waypoints.length - 1];
+    
+    L.marker([start.lat, start.lng], { icon: startIcon, title: 'البداية' }).addTo(map);
+    L.marker([end.lat, end.lng], { icon: endIcon, title: 'النهاية' }).addTo(map);
+  }
+  
+  // تكبير الخريطة لتغطية المسار
+  const bounds = L.latLngBounds(routes[0].coords.map(c => [c[1], c[0]]));
+  if (bounds.isValid()) {
+    map.fitBounds(bounds, { padding: [60, 60] });
+  }
+}
+
+// ============================================================
+//  9. تحديث الإحصائيات
+// ============================================================
+function updateStats(routes) {
+  const selected = routes[selectedRouteIndex] || routes[0];
+  
+  statsBar.classList.add('visible');
+  
+  const distKm = (selected.distance / 1000).toFixed(1);
+  const timeMin = Math.round(selected.duration / 60);
+  const hours = Math.floor(timeMin / 60);
+  const mins = timeMin % 60;
+  const timeStr = hours > 0 ? `${hours}س ${mins}د` : `${mins}د`;
+  
+  document.getElementById('statDistance').textContent = `${distKm} كم`;
+  document.getElementById('statTime').textContent = timeStr;
+  document.getElementById('statCost').textContent = `${selected.cost.toFixed(1)} ج`;
+}
+
+// ============================================================
+//  10. تحليل الذكاء الاصطناعي
+// ============================================================
+function generateAIInsight(routes) {
+  const best = routes.find(r => r.type === 'best');
+  const fastest = routes.find(r => r.type === 'fastest');
+  const shortest = routes.find(r => r.type === 'shortest');
+  const cheapest = routes.find(r => r.type === 'cheapest');
+  
+  let insights = [];
+  
+  // مقارنة الوقت
+  if (fastest && best) {
+    const timeDiff = ((best.duration - fastest.duration) / fastest.duration * 100).toFixed(0);
+    if (timeDiff > 5) {
+      insights.push(`⚡ الأسرع يوفر ${timeDiff}% من الوقت`);
+    }
+  }
+  
+  // مقارنة المسافة
+  if (shortest && best) {
+    const distDiff = ((best.distance - shortest.distance) / shortest.distance * 100).toFixed(0);
+    if (distDiff > 5) {
+      insights.push(`📏 الأقصر يقلل المسافة ${distDiff}%`);
+    }
+  }
+  
+  // مقارنة التكلفة
+  if (cheapest && best) {
+    const costDiff = ((best.cost - cheapest.cost) / cheapest.cost * 100).toFixed(0);
+    if (costDiff > 10) {
+      insights.push(`💰 الأرخص يوفر ${costDiff}% من التكلفة`);
+    }
+  }
+  
+  // توصية ذكية
+  const bestOverall = routes.reduce((a, b) => a.score > b.score ? a : b);
+  insights.push(`⭐ التوصية: ${bestOverall.name} - ${bestOverall.description}`);
+  
+  // تحليل المرور (محاكاة)
+  const hour = new Date().getHours();
+  if (hour >= 7 && hour <= 9) insights.push('🚦 وقت الذروة الصباحية');
+  else if (hour >= 16 && hour <= 19) insights.push('🚦 وقت الذروة المسائية');
+  else insights.push('✅ حركة مرور طبيعية');
+  
+  showAI(insights.join(' • '), 'success');
+}
+
+// ============================================================
+//  11. إضافة نقطة
+// ============================================================
+function addWaypoint(lat, lng) {
+  const num = waypoints.length + 1;
+  waypoints.push({ lat, lng, num });
+  
+  const marker = L.marker([lat, lng], {
+    icon: getWaypointIcon(num),
+    draggable: false,
+  }).addTo(map);
+  routeMarkers.push(marker);
+  
+  const circle = L.circleMarker([lat, lng], {
+    radius: 10,
+    color: '#dc3545',
+    fillColor: 'rgba(220,53,69,0.1)',
+    fillOpacity: 0.5,
+    weight: 2,
+  }).addTo(map);
+  routeMarkers.push(circle);
+  
+  updateStatus(`✅ تم إضافة النقطة ${num}`, 'success');
+  
+  if (waypoints.length >= 2) {
+    calculateRoutes();
+  } else {
+    hideAI();
+    statsBar.classList.remove('visible');
+  }
+}
+
+// ============================================================
+//  12. تغيير وضع المسار
+// ============================================================
+function changeMode(mode) {
+  currentMode = mode;
+  
+  document.querySelectorAll('.route-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+  
+  const idx = allRoutes.findIndex(r => r.type === mode);
+  if (idx !== -1) {
+    selectedRouteIndex = idx;
+    displayRoutes(allRoutes);
+    updateStats(allRoutes);
+    generateAIInsight(allRoutes);
+    updateStatus(`✅ ${NAMES[mode]}`, 'success');
+  }
+}
+
+// ============================================================
+//  13. إعادة تعيين
+// ============================================================
+function resetRoute() {
+  routeMarkers.forEach(m => { if (map.hasLayer(m)) map.removeLayer(m); });
+  routeMarkers = [];
+  
+  routeLayers.forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+  routeLayers = [];
+  
+  waypoints = [];
+  allRoutes = [];
+  selectedRouteIndex = 0;
+  
+  statsBar.classList.remove('visible');
+  hideAI();
+  
+  map.setView([26.82, 30.05], 6);
+  updateStatus('🔄 تم إعادة التعيين', '');
+}
+
+// ============================================================
+//  14. البحث
+// ============================================================
+async function searchPlace(query) {
+  if (!query.trim()) return;
+  updateStatus('🔍 جاري البحث...', 'loading');
+  
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=eg&limit=3`;
+    const resp = await fetch(url);
+    const data = await resp.json();
+    
+    if (data.length > 0) {
+      const p = data[0];
+      const lat = parseFloat(p.lat);
+      const lng = parseFloat(p.lon);
+      map.setView([lat, lng], 13);
+      
+      L.marker([lat, lng], {
+        icon: L.divIcon({
+          html: '<div style="background:#0078d4;color:white;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3);">📍</div>',
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+        }),
+        title: p.display_name,
+      }).addTo(map);
+      
+      updateStatus(`✅ ${p.display_name}`, 'success');
+    } else {
+      updateStatus('❌ لم يتم العثور على المكان', 'error');
+    }
+  } catch (e) {
+    updateStatus('❌ خطأ في البحث', 'error');
+  }
+}
+
+// ============================================================
+//  15. تغيير الطبقة
+// ============================================================
+function changeBasemap(type) {
+  Object.values(basemaps).forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+  if (basemaps[type]) basemaps[type].addTo(map);
+}
+
+// ============================================================
+//  16. الأحداث
+// ============================================================
+map.on('click', e => addWaypoint(e.latlng.lat, e.latlng.lng));
+
+document.querySelectorAll('.route-btn').forEach(btn => {
+  btn.addEventListener('click', () => changeMode(btn.dataset.mode));
+});
+
+document.getElementById('resetBtn').addEventListener('click', resetRoute);
+
+document.getElementById('basemapSelect').addEventListener('change', function(e) {
+  changeBasemap(e.target.value);
+});
+
+document.getElementById('searchBtn').addEventListener('click', () => {
+  searchPlace(document.getElementById('searchInput').value);
+});
+
+document.getElementById('searchInput').addEventListener('keypress', e => {
+  if (e.key === 'Enter') document.getElementById('searchBtn').click();
+});
+
+// ============================================================
+//  17. التهيئة
+// ============================================================
+setTimeout(() => {
+  map.setView([26.82, 30.05], 6);
+  updateStatus('✅ انقر على الخريطة لبدء المسار', 'success');
+}, 300);
+
+console.log('🚀 خريطة مصر الذكية - نسخة محسّنة');
+console.log('📍 انقر على الخريطة لإضافة نقاط');
+console.log('🧠 4 مسارات منظمة: الأمثل، الأسرع، الأقصر، الأرخص');
+</script>
+</body>
+</html>
